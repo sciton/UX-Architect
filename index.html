@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>UX Architect — Проектировщик интерфейсов для ИИ</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body class="bg-slate-50 text-slate-800 h-screen w-screen overflow-hidden select-none font-sans">
+
+  <!-- ================= 1. ГЛАВНАЯ ДОСКА (FLOW) ================= -->
+  <div id="board-view" class="relative w-full h-full">
+    <!-- Панель инструментов -->
+    <div class="fixed top-4 left-1/2 -translate-x-1/2 z-30 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl px-4 py-2 flex items-center gap-2">
+      <button id="btn-add-screen" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition">+ Экран</button>
+      <button id="btn-open-editor" disabled class="bg-slate-100 enabled:hover:bg-slate-200 disabled:opacity-40 text-slate-700 text-sm font-medium px-3 py-1.5 rounded-lg transition">Редактор экрана</button>
+      <button id="btn-del-screen" disabled class="bg-rose-50 enabled:hover:bg-rose-100 disabled:opacity-40 text-rose-600 text-sm font-medium px-3 py-1.5 rounded-lg transition">Удалить</button>
+      <div class="w-px h-5 bg-slate-200 mx-1"></div>
+      <button id="btn-data-sources" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-sm font-medium px-3 py-1.5 rounded-lg transition">Источники данных (API)</button>
+      <button id="btn-preview" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition">▶ Прототип</button>
+      <div class="w-px h-5 bg-slate-200 mx-1"></div>
+      <button id="btn-save-project" class="text-slate-600 hover:bg-slate-100 text-sm px-2.5 py-1.5 rounded-lg transition">Сохранить</button>
+      <button id="btn-load-project" class="text-slate-600 hover:bg-slate-100 text-sm px-2.5 py-1.5 rounded-lg transition">Загрузить</button>
+      <input type="file" id="file-input" class="hidden" accept=".json">
+      <button id="btn-export-ai" class="bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition">Экспорт JSON для ИИ</button>
+    </div>
+
+    <!-- Бесконечный холст -->
+    <div id="viewport" class="w-full h-full bg-grid cursor-grab active:cursor-grabbing overflow-hidden relative">
+      <div id="canvas" class="absolute top-0 left-0 origin-top-left">
+        <svg id="connections" class="absolute top-0 left-0 w-px h-px overflow-visible pointer-events-none">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            </marker>
+          </defs>
+        </svg>
+        <div id="screens-layer"></div>
+      </div>
+    </div>
+
+    <div class="fixed bottom-3 left-4 text-xs text-slate-400 bg-white/80 px-2.5 py-1 rounded border border-slate-200">
+      Двойной клик по экрану — открыть конструктор • Колесико — зум • Перетаскивание фона — навигация
+    </div>
+  </div>
+
+  <!-- ================= 2. РЕДАКТОР ЭКРАНА (SORTABLEJS) ================= -->
+  <div id="editor-view" class="hidden fixed inset-0 z-40 bg-slate-100 flex flex-col">
+    <!-- Шапка редактора -->
+    <div class="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-3">
+        <button id="btn-editor-back" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-3 py-1.5 rounded-lg transition">← Назад на доску</button>
+        <div class="h-5 w-px bg-slate-200"></div>
+        <input id="ed-screen-title" type="text" placeholder="Название экрана" class="font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-sm focus:outline-none focus:border-indigo-500">
+        <input id="ed-screen-route" type="text" placeholder="/route" class="font-mono text-slate-600 bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-sm w-36 focus:outline-none focus:border-indigo-500">
+        <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer ml-2">
+          <input id="ed-screen-auth" type="checkbox" class="rounded text-indigo-600">
+          Требует авторизации
+        </label>
+      </div>
+      <div class="text-xs text-slate-400">Изменения сохраняются автоматически</div>
+    </div>
+
+    <!-- Трехколоночная рабочая зона -->
+    <div class="flex-1 flex overflow-hidden">
+      <!-- Левая колонка: Палитра UI-кита -->
+      <div class="w-64 bg-white border-r border-slate-200 p-4 overflow-y-auto shrink-0">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Компоненты UI</h3>
+        <div id="palette-container" class="space-y-4"></div>
+      </div>
+
+      <!-- Центральная колонка: Холст экрана -->
+      <div class="flex-1 p-6 overflow-y-auto flex justify-center items-start bg-slate-100">
+        <div class="w-full max-w-2xl bg-white rounded-xl shadow-sm border border-slate-200 min-h-[540px] p-6">
+          <div class="text-xs text-slate-400 mb-3 pb-2 border-b border-slate-100 flex justify-between">
+            <span>Структура экрана (перетаскивайте элементы)</span>
+            <span id="ed-canvas-route" class="font-mono"></span>
+          </div>
+          <div id="screen-canvas" class="min-h-[450px] space-y-2.5 pb-10"></div>
+        </div>
+      </div>
+
+      <!-- Правая колонка: Инспектор свойств и логики -->
+      <div class="w-80 bg-white border-l border-slate-200 p-4 overflow-y-auto shrink-0">
+        <div id="inspector-empty" class="text-sm text-slate-400 text-center mt-12">
+          Выберите элемент на экране или вставьте компонент из палитры слева
+        </div>
+        <div id="inspector-panel" class="hidden space-y-5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 3. МОДАЛКА ИСТОЧНИКОВ ДАННЫХ ================= -->
+  <div id="data-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center">
+        <h2 class="font-bold text-slate-800">Словарь источников данных (API / State)</h2>
+        <button id="btn-close-data" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 space-y-4">
+        <div class="bg-slate-50 p-3.5 rounded-lg border border-slate-200 grid grid-cols-12 gap-2">
+          <input id="ds-name" type="text" placeholder="Название (напр. Список закупок)" class="col-span-5 text-sm border border-slate-300 rounded px-2.5 py-1.5 bg-white">
+          <input id="ds-endpoint" type="text" placeholder="GET /api/purchases" class="col-span-4 font-mono text-sm border border-slate-300 rounded px-2.5 py-1.5 bg-white">
+          <input id="ds-fields" type="text" placeholder="Поля: id, title, price" class="col-span-3 text-sm border border-slate-300 rounded px-2.5 py-1.5 bg-white">
+          <button id="btn-add-ds" class="col-span-12 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-1.5 rounded transition mt-1">+ Добавить источник данных</button>
+        </div>
+        <div id="ds-list" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 4. МОДАЛКА ПРОТОТИПА ================= -->
+  <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-3xl h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center">
+        <div class="flex items-center gap-3">
+          <span class="text-xs uppercase tracking-wider bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded">Прототип</span>
+          <span id="prev-screen-title" class="font-medium text-sm"></span>
+          <span id="prev-screen-route" class="font-mono text-xs text-slate-400"></span>
+        </div>
+        <button id="btn-close-preview" class="text-slate-400 hover:text-white text-sm bg-slate-800 px-2.5 py-1 rounded">Закрыть ✕</button>
+      </div>
+      <div id="preview-body" class="flex-1 p-6 overflow-y-auto bg-slate-50"></div>
+    </div>
+  </div>
+
+  <!-- Подключение модулей -->
+  <script src="js/state.js"></script>
+  <script src="js/data-manager.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/preview.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
